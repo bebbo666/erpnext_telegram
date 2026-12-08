@@ -23,6 +23,59 @@ def send_to_telegram(telegram_user, message, reference_doctype=None, reference_n
     frappe.only_for("System Manager")
     return deliver(telegram_user, message, reference_doctype, reference_name, attachment)
 
+def resolve_recipient_user(recipient):
+    if cint(recipient.is_group_chat):
+        frappe.throw(
+            "Document notifications to groups are disabled",
+            frappe.PermissionError,
+        )
+
+    party = recipient.party
+    name = recipient.telegram_user
+
+    if party == "User":
+        user = name
+    elif party == "Employee":
+        user = frappe.db.get_value(
+            "Employee", name, "user_id"
+        )
+    elif party == "Contact":
+        user = frappe.db.get_value(
+            "Contact", name, "user"
+        )
+    else:
+        user = None
+
+    if (
+        not user
+        or user == "Guest"
+        or not frappe.db.get_value("User", user, "enabled")
+    ):
+        frappe.throw(
+            "Recipient has no active ERPNext user mapping",
+            frappe.PermissionError,
+        )
+
+    return user
+
+
+def check_recipient_permission(recipient, doc):
+    user = resolve_recipient_user(recipient)
+
+    if not frappe.has_permission(
+        doctype=doc.doctype,
+        ptype="read",
+        doc=doc,
+        user=user,
+    ):
+        frappe.throw(
+            "Telegram recipient has no document read permission",
+            frappe.PermissionError,
+        )
+
+    return user
+
+
 def deliver(telegram_user, message, reference_doctype=None, reference_name=None, attachment=None):
     recipient = frappe.get_doc("Telegram User Settings", telegram_user)
     if not recipient.telegram_chat_id:
@@ -31,10 +84,22 @@ def deliver(telegram_user, message, reference_doctype=None, reference_name=None,
         frappe.throw("Incomplete document reference")
     text = BeautifulSoup(str(message or ""), "html.parser").get_text("\n")
     if reference_doctype:
-        frappe.get_doc(reference_doctype, reference_name).check_permission("read")
+        doc = frappe.get_doc(reference_doctype, reference_name)
+        doc.check_permission("read")
+        check_recipient_permission(recipient, doc)
         text += "\n\n" + get_url_to_form(reference_doctype, reference_name)
         if isinstance(attachment, list) and attachment or not isinstance(attachment, list) and cint(attachment):
-            text += "\n\n" + get_url_for_telegram(reference_doctype, reference_name)
+            options = attachment[0] if isinstance(attachment, list) else {}
+            text += "\n\n" + get_url_for_telegram(
+                reference_doctype,
+                reference_name,
+                print_format=options.get("print_format"),
+                language=options.get("lang"),
+                no_letterhead=(
+                    int(not cint(options.get("print_letterhead")))
+                    if "print_letterhead" in options else 0
+                ),
+            )
     if not text.strip():
         frappe.throw("Empty Telegram message")
     try:
@@ -43,5 +108,27 @@ def deliver(telegram_user, message, reference_doctype=None, reference_name=None,
         raise frappe.ValidationError("Telegram delivery failed; check bot configuration and connectivity") from None
     return {"sent": True}
 
-def get_url_for_telegram(doctype, name):
-    return frappe.utils.get_url() + "/api/method/erpnext_telegram_integration.get_pdf.pdf?" + urlencode({"doctype": doctype, "name": name})
+def get_url_for_telegram(
+    doctype,
+    name,
+    print_format=None,
+    language=None,
+    no_letterhead=0,
+):
+    params = {
+        "doctype": doctype,
+        "name": name,
+        "no_letterhead": cint(no_letterhead),
+    }
+
+    if print_format:
+        params["format"] = print_format
+
+    if language:
+        params["language"] = language
+
+    return (
+        frappe.utils.get_url()
+        + "/api/method/erpnext_telegram_integration.get_pdf.pdf?"
+        + urlencode(params)
+    )
