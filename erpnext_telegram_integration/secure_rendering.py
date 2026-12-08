@@ -144,6 +144,26 @@ class NotificationSandbox(ImmutableSandboxedEnvironment):
     def is_safe_attribute(self, obj, attr, value):
         return False
 
+    def getattr(self, obj, attribute):
+        """Prefer document data over Python attributes."""
+
+        if isinstance(obj, dict):
+            if attribute.startswith("_"):
+                return self.unsafe_undefined(
+                    obj, attribute
+                )
+
+            if attribute in obj:
+                return obj[attribute]
+
+            return self.undefined(
+                obj=obj,
+                name=attribute,
+            )
+
+        return super().getattr(obj, attribute)
+
+
 
 ALLOWED_FILTERS = {
     "default",
