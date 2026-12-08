@@ -1,4 +1,5 @@
 """Run via bench execute; no external messages unless explicitly requested."""
+from frappe.model.base_document import get_controller
 import importlib
 import frappe
 
@@ -10,7 +11,7 @@ def run():
     assert not frappe.get_meta('Telegram Settings').get_field('telegram_token').in_list_view
     for name in ('Telegram User Settings','Telegram Notification','SMS Notification','Date Notification','Extra Notification Log'):
         frappe.get_meta(name)
-        frappe.get_controller(name)
+        get_controller(name)
     legacy = importlib.import_module(ts.__package__ + '.send')
     assert legacy.send not in frappe.whitelisted
     assert ts.deliver not in frappe.whitelisted
