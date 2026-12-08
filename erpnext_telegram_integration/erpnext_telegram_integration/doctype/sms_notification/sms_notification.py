@@ -48,7 +48,7 @@ class SMSNotification(Document):
         self.validate_forbidden_types()
         self.validate_condition()
         self.validate_standard()
-        frappe.cache().hdel("sms_notifications", self.document_type)
+        frappe.cache.hdel("sms_notifications", self.document_type)
 
     def on_update(self):
         path = export_module_json(self, self.is_standard, self.module)
@@ -245,7 +245,6 @@ class SMSNotification(Document):
             self.message = frappe.utils.md_to_html(self.message)
 
 
-@frappe.whitelist()
 def run_sms_notifications(doc, method):
     """Run notifications for this method"""
     if frappe.flags.in_import or frappe.flags.in_patch or frappe.flags.in_install:
@@ -255,14 +254,14 @@ def run_sms_notifications(doc, method):
         doc.flags.sms_notifications_executed = []
 
     if doc.flags.sms_notifications == None:
-        alerts = frappe.cache().hget("sms_notifications", doc.doctype)
+        alerts = frappe.cache.hget("sms_notifications", doc.doctype)
         if alerts == None:
             alerts = frappe.get_all(
                 "SMS Notification",
                 fields=["name", "event", "method"],
                 filters={"enabled": 1, "document_type": doc.doctype},
             )
-            frappe.cache().hset("sms_notifications", doc.doctype, alerts)
+            frappe.cache.hset("sms_notifications", doc.doctype, alerts)
         doc.flags.sms_notifications = alerts
 
     if not doc.flags.sms_notifications:

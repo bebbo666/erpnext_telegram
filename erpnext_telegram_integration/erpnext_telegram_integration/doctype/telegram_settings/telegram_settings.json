@@ -21,8 +21,7 @@
   },
   {
    "fieldname": "telegram_token",
-   "fieldtype": "Data",
-   "in_list_view": 1,
+   "fieldtype": "Password",
    "label": "Telegram Token",
    "reqd": 1
   },
@@ -57,5 +56,5 @@
  "quick_entry": 1,
  "sort_field": "modified",
  "sort_order": "DESC",
- "track_changes": 1
+ "track_changes": 0
 }

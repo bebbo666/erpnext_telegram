@@ -19,7 +19,7 @@ from frappe.utils.jinja import validate_template
 from frappe.modules.utils import export_module_json, get_doc_module
 from six import string_types
 from erpnext_telegram_integration.erpnext_telegram_integration.doctype.telegram_settings.telegram_settings import (
-	send_to_telegram,
+	deliver,
 )
 
 
@@ -46,7 +46,7 @@ class TelegramNotification(Document):
 		self.validate_forbidden_types()
 		self.validate_condition()
 		self.validate_standard()
-		frappe.cache().hdel("tel_notifications", self.document_type)
+		frappe.cache.hdel("tel_notifications", self.document_type)
 
 	def on_update(self):
 		path = export_module_json(self, self.is_standard, self.module)
@@ -207,7 +207,7 @@ def get_context(context):
 		message = message + frappe.render_template(self.message, context)
 		attachment = self.get_attachment(doc)
 		for telegram_user in recipients_telegram_user_list:
-			send_to_telegram(
+			deliver(
 				telegram_user=telegram_user,
 				message=message,
 				reference_doctype=doc.doctype,
@@ -292,7 +292,6 @@ def get_context(context):
 			self.message = frappe.utils.md_to_html(self.message)
 
 
-@frappe.whitelist()
 def run_telegram_notifications(doc, method):
 	"""Run notifications for this method"""
 	if frappe.flags.in_import or frappe.flags.in_patch or frappe.flags.in_install:
@@ -302,14 +301,14 @@ def run_telegram_notifications(doc, method):
 		doc.flags.tel_notifications_executed = []
 
 	if doc.flags.tel_notifications == None:
-		alerts = frappe.cache().hget("tel_notifications", doc.doctype)
+		alerts = frappe.cache.hget("tel_notifications", doc.doctype)
 		if alerts == None:
 			alerts = frappe.get_all(
 				"Telegram Notification",
 				fields=["name", "event", "method"],
 				filters={"enabled": 1, "document_type": doc.doctype},
 			)
-			frappe.cache().hset("tel_notifications", doc.doctype, alerts)
+			frappe.cache.hset("tel_notifications", doc.doctype, alerts)
 		doc.flags.tel_notifications = alerts
 
 	if not doc.flags.tel_notifications:

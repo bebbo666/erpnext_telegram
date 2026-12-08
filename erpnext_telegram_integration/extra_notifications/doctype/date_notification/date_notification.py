@@ -131,7 +131,6 @@ def get_documents_for_today(notification):
 	return [d.name for d in notification.get_documents_for_today()]
 
 
-@frappe.whitelist()
 def trigger_daily_alerts():
 	if frappe.flags.in_import or frappe.flags.in_patch:
 		# don't send notifications while syncing or patching

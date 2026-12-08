@@ -1,4 +1,5 @@
 $(document).on('app_ready', function () {
+	if (!frappe.user.has_role('System Manager')) return;
 	// waiting for page to load completely
 	frappe.router.on("change", () => {
 		var route = frappe.get_route();
@@ -45,18 +46,6 @@ $(document).on('app_ready', function () {
 										}
 									});
 
-									// add comment
-									var comment_message = 'To : ' + values.telegram_user + space + values.message;
-									frappe.call({
-										method: "frappe.desk.form.utils.add_comment",
-										args: {
-											reference_doctype: reference_doctype,
-											reference_name: reference_name,
-											content: comment_message,
-											comment_by: frappe.session.user_fullname,
-											comment_email: frappe.session.user
-										},
-									});
 								}
 
 							},

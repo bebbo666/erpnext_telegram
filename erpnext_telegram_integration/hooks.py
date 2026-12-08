@@ -198,3 +198,6 @@ scheduler_events = {
 # override_doctype_dashboards = {
 # 	"Task": "erpnext_telegram_integration.task.get_dashboard_data"
 # }
+
+
+before_migrate = "erpnext_telegram_integration.install_guard.before_migrate"

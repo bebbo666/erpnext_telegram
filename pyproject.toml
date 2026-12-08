@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "erpnext_telegram_integration"
-version = "16.0.0"
+version = "16.0.1"
 description = "Telegram Integration For Frappe - Erpnext"
 authors = [
     { name = "Youssef Restom", email = "Youssef@totrox.com" }

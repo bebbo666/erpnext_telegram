@@ -1,62 +1,47 @@
-# -*- coding: utf-8 -*-
 # Copyright (c) 2019, Youssef Restom and contributors
-# For license information, please see license.txt
-
-from __future__ import unicode_literals
+import asyncio
 import frappe
 import telegram
-import asyncio
 from frappe.model.document import Document
-from frappe.utils import get_url_to_form
-from frappe.utils.data import quoted
-from frappe import _
+from frappe.utils import get_url_to_form, cint
 from bs4 import BeautifulSoup
-
+from urllib.parse import urlencode
 
 class TelegramSettings(Document):
-	pass
+    pass
 
+def bot_token(settings):
+    return frappe.get_doc("Telegram Settings", settings).get_password("telegram_token")
 
+async def _deliver(token, chat_id, message):
+    async with telegram.Bot(token=token) as bot:
+        for start in range(0, len(message), 2000):
+            await bot.send_message(chat_id=chat_id, text=message[start:start+2000])
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def send_to_telegram(telegram_user, message, reference_doctype=None, reference_name=None, attachment=None):
+    frappe.only_for("System Manager")
+    return deliver(telegram_user, message, reference_doctype, reference_name, attachment)
 
-	space = "\n" * 2
-	telegram_chat_id = frappe.db.get_value('Telegram User Settings', telegram_user,'telegram_chat_id')
-	telegram_settings = frappe.db.get_value('Telegram User Settings', telegram_user,'telegram_settings')
-	telegram_token = frappe.db.get_value('Telegram Settings', telegram_settings,'telegram_token')
-	bot = telegram.Bot(token=telegram_token)
-
-
-	if reference_doctype and reference_name:
-		doc_url = get_url_to_form(reference_doctype, reference_name)
-		telegram_doc_link = _("See the document at {0}").format(doc_url)
-		if message:
-			soup = BeautifulSoup(message)
-			message = soup.get_text('\n') + space + str(telegram_doc_link)
-			if type(attachment) is str:
-				attachment = int(attachment)
-			else:
-				if attachment:
-					attachment = 1
-			if attachment == 1:
-				attachment_url =get_url_for_telegram(reference_doctype, reference_name)
-				message = message + space +  attachment_url
-			asyncio.run(bot.send_message(chat_id=telegram_chat_id, text=message))
-		
-	else:
-		message = space + str(message) + space
-		asyncio.run(bot.send_message(chat_id=telegram_chat_id, text=message))
-
-
+def deliver(telegram_user, message, reference_doctype=None, reference_name=None, attachment=None):
+    recipient = frappe.get_doc("Telegram User Settings", telegram_user)
+    if not recipient.telegram_chat_id:
+        frappe.throw("Telegram chat ID missing")
+    if bool(reference_doctype) != bool(reference_name):
+        frappe.throw("Incomplete document reference")
+    text = BeautifulSoup(str(message or ""), "html.parser").get_text("\n")
+    if reference_doctype:
+        frappe.get_doc(reference_doctype, reference_name).check_permission("read")
+        text += "\n\n" + get_url_to_form(reference_doctype, reference_name)
+        if isinstance(attachment, list) and attachment or not isinstance(attachment, list) and cint(attachment):
+            text += "\n\n" + get_url_for_telegram(reference_doctype, reference_name)
+    if not text.strip():
+        frappe.throw("Empty Telegram message")
+    try:
+        asyncio.run(_deliver(bot_token(recipient.telegram_settings), recipient.telegram_chat_id, text))
+    except Exception:
+        raise frappe.ValidationError("Telegram delivery failed; check bot configuration and connectivity") from None
+    return {"sent": True}
 
 def get_url_for_telegram(doctype, name):
-	doc = frappe.get_doc(doctype, name)
-	return "{url}/api/method/erpnext_telegram_integration.get_pdf.pdf?doctype={doctype}&name={name}&key={key}".format(
-		url=frappe.utils.get_url(),
-		doctype=quoted(doctype),
-		name=quoted(name),
-		key=doc.get_signature()
-	)
-
-
+    return frappe.utils.get_url() + "/api/method/erpnext_telegram_integration.get_pdf.pdf?" + urlencode({"doctype": doctype, "name": name})
