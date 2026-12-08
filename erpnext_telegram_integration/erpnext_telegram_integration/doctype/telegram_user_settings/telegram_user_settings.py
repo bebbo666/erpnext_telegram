@@ -1,60 +1,245 @@
-# -*- coding: utf-8 -*-
 # Copyright (c) 2019, Youssef Restom and contributors
-# For license information, please see license.txt
-
-from __future__ import unicode_literals
-import frappe
 import asyncio
+import hashlib
+import hmac
+import secrets
+
+import frappe
 import telegram
-from ..telegram_settings.telegram_settings import bot_token
-import binascii
-import os
-from frappe.model.document import Document
+
 from frappe import _
+from frappe.model.document import Document
+from frappe.utils import add_to_date, cint, get_datetime, now_datetime
+
+from ..telegram_settings.telegram_settings import bot_token
+
+
+DOCTYPE = "Telegram User Settings"
+VERIFICATION_MINUTES = 15
+
+IDENTITY_FIELDS = (
+    "party",
+    "telegram_user",
+    "telegram_settings",
+    "is_group_chat",
+)
+
+PROTECTED_FIELDS = (
+    "telegram_chat_id",
+    "verification_hash",
+    "verification_expires_at",
+    "verified_at",
+)
 
 
 class TelegramUserSettings(Document):
-	
+    def validate(self):
+        previous = self.get_doc_before_save()
 
-	def validate(self):
-		pass
+        self.telegram_token = None
+
+        if not previous:
+            for field in PROTECTED_FIELDS:
+                self.set(field, None)
+            return
+
+        changed = any(
+            str(self.get(field) or "")
+            != str(previous.get(field) or "")
+            for field in IDENTITY_FIELDS
+        )
+
+        if changed:
+            for field in PROTECTED_FIELDS:
+                self.set(field, None)
+        else:
+            for field in PROTECTED_FIELDS:
+                self.set(field, previous.get(field))
 
 
-	def get_token_settings(self):
-		return bot_token(self.telegram_settings)
-
-	def get_chat_id(self):
-		self.telegram_chat_id = asyncio.run(get_chat_id(self.get_token_settings(), self.telegram_token))
+def hash_code(code):
+    return hashlib.sha256(code.encode("utf-8")).hexdigest()
 
 
-@frappe.whitelist()
-def generate_telegram_token(is_group_chat):
-	frappe.only_for("System Manager")
-	if int(is_group_chat) == 1:
-		return "/"+ binascii.hexlify(os.urandom(19)).decode()
-	else:
-		return binascii.hexlify(os.urandom(20)).decode()
+def new_code(is_group_chat=False):
+    code = secrets.token_hex(20)
+    return "/" + code if is_group_chat else code
 
-@frappe.whitelist()
-def get_chat_id_button(telegram_token, telegram_settings):
-	frappe.only_for("System Manager")
-	telegram_token_bot = bot_token(telegram_settings)
-	chat_id = asyncio.run(get_chat_id(telegram_token_bot, telegram_token))
-	if chat_id:
-		return str(chat_id)
-	else:
-		frappe.msgprint(_("No chat id found for this token, please check the token and make sure you are pasting it in the right chat boot or group in Telegram"))
-	
-async def get_chat_id(telegram_token_bot, telegram_token):
-	bot = telegram.Bot(token = telegram_token_bot)
-	async with bot:
-		updates = await bot.get_updates(limit=100)
-		for u in updates:
-			# ignore messages without text
-			if not u.message or not u.message.text :
-				continue
-			message = u.message.text
-			chat_id = u.message.chat_id
-			if telegram_token == message:
-				pass
-				return chat_id
+
+def check_expiry(expires_at):
+    return bool(
+        expires_at
+        and get_datetime(expires_at) > now_datetime()
+    )
+
+
+def chat_type_matches(chat_type, is_group_chat):
+    if cint(is_group_chat):
+        return chat_type in ("group", "supergroup")
+    return chat_type == "private"
+
+
+def get_recipient(name):
+    frappe.only_for("System Manager")
+
+    doc = frappe.get_doc(DOCTYPE, name)
+    doc.check_permission("write")
+
+    return doc
+
+
+def lock_recipient(name):
+    rows = frappe.db.sql(
+        """
+        SELECT name
+        FROM `tabTelegram User Settings`
+        WHERE name = %s
+        FOR UPDATE
+        """,
+        (name,),
+    )
+
+    if not rows:
+        frappe.throw(_("Telegram recipient not found"))
+
+    return get_recipient(name)
+
+
+@frappe.whitelist(methods=["POST"])
+def generate_telegram_token(name):
+    doc = lock_recipient(name)
+
+    code = new_code(cint(doc.is_group_chat))
+
+    frappe.db.set_value(
+        DOCTYPE,
+        doc.name,
+        {
+            "telegram_token": None,
+            "verification_hash": hash_code(code),
+            "verification_expires_at": add_to_date(
+                now_datetime(),
+                minutes=VERIFICATION_MINUTES,
+            ),
+        },
+    )
+
+    return {
+        "code": code,
+        "valid_minutes": VERIFICATION_MINUTES,
+        "bot_name": frappe.db.get_value(
+            "Telegram Settings",
+            doc.telegram_settings,
+            "bot_name",
+        ),
+    }
+
+
+async def find_verified_chat(
+    token,
+    expected_hash,
+    is_group_chat,
+):
+    async with telegram.Bot(token=token) as bot:
+        updates = await bot.get_updates(
+            limit=100,
+            timeout=0,
+            allowed_updates=["message"],
+        )
+
+        matches = set()
+
+        for update in updates:
+            message = update.message
+
+            if not message or not message.text:
+                continue
+
+            if not chat_type_matches(
+                message.chat.type,
+                is_group_chat,
+            ):
+                continue
+
+            actual_hash = hash_code(message.text.strip())
+
+            if hmac.compare_digest(
+                actual_hash,
+                expected_hash,
+            ):
+                matches.add(str(message.chat_id))
+
+        if len(matches) == 1:
+            return matches.pop()
+
+        return None
+
+
+@frappe.whitelist(methods=["POST"])
+def get_chat_id_button(name):
+    doc = get_recipient(name)
+
+    expected_hash = doc.verification_hash
+
+    if not expected_hash or not check_expiry(
+        doc.verification_expires_at
+    ):
+        frappe.throw(
+            _("Verification code missing or expired")
+        )
+
+    identity = tuple(
+        doc.get(field) for field in IDENTITY_FIELDS
+    )
+
+    try:
+        chat_id = asyncio.run(
+            find_verified_chat(
+                bot_token(doc.telegram_settings),
+                expected_hash,
+                doc.is_group_chat,
+            )
+        )
+    except Exception:
+        raise frappe.ValidationError(
+            _("Telegram verification failed")
+        ) from None
+
+    if not chat_id:
+        frappe.throw(
+            _("No unique matching Telegram chat found")
+        )
+
+    current = lock_recipient(name)
+
+    if (
+        not current.verification_hash
+        or not hmac.compare_digest(
+            current.verification_hash,
+            expected_hash,
+        )
+        or not check_expiry(
+            current.verification_expires_at
+        )
+        or identity != tuple(
+            current.get(field)
+            for field in IDENTITY_FIELDS
+        )
+    ):
+        frappe.throw(
+            _("Verification request is no longer valid")
+        )
+
+    frappe.db.set_value(
+        DOCTYPE,
+        current.name,
+        {
+            "telegram_chat_id": chat_id,
+            "telegram_token": None,
+            "verification_hash": None,
+            "verification_expires_at": None,
+            "verified_at": now_datetime(),
+        },
+    )
+
+    return {"verified": True}
