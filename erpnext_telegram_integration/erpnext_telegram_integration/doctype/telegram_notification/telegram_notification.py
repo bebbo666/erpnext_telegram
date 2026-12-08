@@ -182,7 +182,7 @@ def get_context(context):
 					):
 						party = doc.get(d["field_get_value"])
 					else:
-						break
+						continue
 
 				filters = {
 						"party": party,
@@ -206,7 +206,7 @@ def get_context(context):
 		message = frappe.render_template(self.subject, context) + space
 		message = message + frappe.render_template(self.message, context)
 		attachment = self.get_attachment(doc)
-		for telegram_user in recipients_telegram_user_list:
+		for telegram_user in dict.fromkeys(recipients_telegram_user_list):
 			deliver(
 				telegram_user=telegram_user,
 				message=message,
