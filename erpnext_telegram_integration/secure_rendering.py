@@ -107,7 +107,7 @@ def enforce_owner_permissions(snapshot, user):
     visit(snapshot)
 
 
-def filtered_document(doc, user):
+def filtered_document(doc, user, *, for_decision=False):
     """Create an independent, permission-filtered snapshot."""
 
     with recipient_context(user):
@@ -129,6 +129,8 @@ def filtered_document(doc, user):
 
         snapshot.apply_fieldlevel_read_permissions()
         enforce_owner_permissions(snapshot, user)
+
+        mask_levels = owner_aware_levels(snapshot, user, "mask")
 
         def extract(current):
             result = {}
@@ -155,6 +157,9 @@ def filtered_document(doc, user):
                     continue
 
                 if key not in current.__dict__:
+                    continue
+
+                if for_decision and user != "Administrator" and field.get("mask") and int(field.permlevel or 0) not in mask_levels:
                     continue
 
                 if field.fieldtype == "Password":

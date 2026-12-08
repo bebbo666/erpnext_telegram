@@ -79,12 +79,11 @@ def get_context(context):
 			)
 
 	def validate_condition(self):
-		temp_doc = frappe.new_doc(self.document_type)
-		if self.condition:
-			try:
-				frappe.safe_eval(self.condition, None, get_context(temp_doc))
-			except Exception:
-				frappe.throw(_("The Condition '{0}' is invalid").format(self.condition))
+		from erpnext_telegram_integration.decision import condition_fields
+		try:
+			condition_fields(self.condition)
+		except (SyntaxError, ValueError):
+			frappe.throw(_("Telegram conditions support direct document fields and comparisons only"))
 
 	def validate_forbidden_types(self):
 		forbidden_document_types = ("Email Queue",)
@@ -124,11 +123,6 @@ def get_context(context):
 		for d in doc_list:
 			doc = frappe.get_doc(self.document_type, d.name)
 
-			if self.condition and not frappe.safe_eval(
-				self.condition, None, get_context(doc)
-			):
-				continue
-
 			docs.append(doc)
 
 		return docs
@@ -144,10 +138,11 @@ def get_context(context):
 		if self.is_standard:
 			self.load_standard_properties(context)
 
+		delivered = 0
 		if self.channel == "Telegram":
-			self.send_a_telegram_msg(doc, context)
+			delivered = self.send_a_telegram_msg(doc, context)
 
-		if self.set_property_after_alert:
+		if delivered and self.set_property_after_alert:
 			allow_update = True
 			if (
 				doc.docstatus == 1
@@ -200,12 +195,15 @@ def get_context(context):
 	def send_a_telegram_msg(self, doc, context):
 	    from erpnext_telegram_integration.secure_rendering import (
 	        render_notification,
+	        filtered_document,
 	    )
 
 	    from ..telegram_settings.telegram_settings import (
 	        check_recipient_permission,
 	    )
 
+	    from erpnext_telegram_integration.decision import condition_matches, event_visible, dynamic_visible
+	    delivered = 0
 	    recipients = []
 
 	    if self.telegram_user:
@@ -228,6 +226,12 @@ def get_context(context):
 	            recipient,
 	            doc,
 	        )
+
+	        visible = filtered_document(doc, user, for_decision=True)
+	        if not condition_matches(self.condition, visible) or not event_visible(self, visible):
+	            continue
+	        if telegram_user != self.telegram_user and not dynamic_visible(get_doc_fields(self.document_type), recipient, visible):
+	            continue
 
 	        message = render_notification(
 	            self,
@@ -252,6 +256,8 @@ def get_context(context):
 	        doc.to_party = recipient.telegram_user
 
 	        creat_extra_notification_log(doc)
+	        delivered += 1
+	    return delivered
 
 	def get_attachment(self, doc):
 		""" check print settings are attach the pdf """
@@ -404,12 +410,6 @@ def evaluate_alert(doc, alert, event):
 	try:
 		if isinstance(alert, string_types):
 			alert = frappe.get_doc("Telegram Notification", alert)
-
-		context = get_context(doc)
-
-		if alert.condition:
-			if not frappe.safe_eval(alert.condition, None, context):
-				return
 
 		if event == "Value Change" and not doc.is_new():
 			try:
