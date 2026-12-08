@@ -215,7 +215,15 @@ def get_chat_id_button(name):
             _("No unique matching Telegram chat found")
         )
 
-    current = lock_recipient(name)
+    try:
+        current = lock_recipient(name)
+    except frappe.QueryDeadlockError:
+        # A concurrent transaction may have changed the recipient
+        # after the initial verification snapshot was read.
+        # Abort this request and let Frappe roll back the transaction.
+        raise frappe.ValidationError(
+            _("Verification request is no longer valid")
+        ) from None
 
     if (
         current.verification_user != user
