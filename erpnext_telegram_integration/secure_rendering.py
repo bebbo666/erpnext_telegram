@@ -66,6 +66,47 @@ def plain_data(value):
     raise TypeError("Unsupported template data type")
 
 
+def owner_aware_levels(doc, user, permission):
+    """Use effective parent permissions and require ownership where configured."""
+    roles = set(frappe.get_roles(user))
+    return {
+        int(rule.permlevel or 0)
+        for rule in doc.get_permissions()
+        if rule.role in roles
+        and rule.get(permission)
+        and (not rule.get("if_owner") or doc.owner == user)
+    }
+
+
+def enforce_owner_permissions(snapshot, user):
+    if user == "Administrator":
+        return
+    from frappe.model.utils.mask import mask_field_value
+
+    read_levels = owner_aware_levels(snapshot, user, "read")
+    mask_levels = owner_aware_levels(snapshot, user, "mask")
+
+    def visit(current):
+        for field in current.meta.fields:
+            key = field.fieldname
+            if not key or key not in current.__dict__:
+                continue
+            level = int(field.permlevel or 0)
+            if level and level not in read_levels:
+                current.__dict__.pop(key, None)
+                continue
+            if field.get("mask") and level not in mask_levels:
+                # Native masking may already have transformed this value.
+                if key not in (current.flags.masked_fieldnames or set()):
+                    current.set(key, mask_field_value(field, current.get(key)))
+                continue
+            if field.fieldtype in ("Table", "Table MultiSelect"):
+                for row in current.get(key) or []:
+                    visit(row)
+
+    visit(snapshot)
+
+
 def filtered_document(doc, user):
     """Create an independent, permission-filtered snapshot."""
 
@@ -87,6 +128,7 @@ def filtered_document(doc, user):
         )
 
         snapshot.apply_fieldlevel_read_permissions()
+        enforce_owner_permissions(snapshot, user)
 
         def extract(current):
             result = {}
