@@ -198,32 +198,60 @@ def get_context(context):
 		return recipients_telegram_user_list
 
 	def send_a_telegram_msg(self, doc, context):
-		recipients_telegram_user_list = []
-		if self.telegram_user:
-			recipients_telegram_user_list.append(self.telegram_user)
-		recipients_telegram_user_list.extend(self.get_dynamic_recipients(doc))
-		space = "\n" * 2
-		message = frappe.render_template(self.subject, context) + space
-		message = message + frappe.render_template(self.message, context)
-		attachment = self.get_attachment(doc)
-		for telegram_user in dict.fromkeys(recipients_telegram_user_list):
-			deliver(
-				telegram_user=telegram_user,
-				message=message,
-				reference_doctype=doc.doctype,
-				reference_name=doc.name,
-				attachment=attachment,
-			)
+	    from erpnext_telegram_integration.secure_rendering import (
+	        render_notification,
+	    )
 
-			doc.message_notification = message
-			doc.from_user = frappe.session.user
-			doc.party_type = frappe.get_value(
-				"Telegram User Settings", telegram_user, "party"
-			)
-			doc.to_party = frappe.get_value(
-				"Telegram User Settings", telegram_user, "telegram_user"
-			)
-			creat_extra_notification_log(doc)
+	    from ..telegram_settings.telegram_settings import (
+	        check_recipient_permission,
+	    )
+
+	    recipients = []
+
+	    if self.telegram_user:
+	        recipients.append(self.telegram_user)
+
+	    recipients.extend(
+	        self.get_dynamic_recipients(doc)
+	    )
+
+	    attachment = self.get_attachment(doc)
+
+	    for telegram_user in dict.fromkeys(recipients):
+
+	        recipient = frappe.get_doc(
+	            "Telegram User Settings",
+	            telegram_user,
+	        )
+
+	        user = check_recipient_permission(
+	            recipient,
+	            doc,
+	        )
+
+	        message = render_notification(
+	            self,
+	            doc,
+	            user,
+	        )
+
+	        deliver(
+	            telegram_user=telegram_user,
+	            message=message,
+	            reference_doctype=doc.doctype,
+	            reference_name=doc.name,
+	            attachment=attachment,
+	        )
+
+	        doc.message_notification = (
+	            "Telegram notification delivered"
+	        )
+
+	        doc.from_user = frappe.session.user
+	        doc.party_type = recipient.party
+	        doc.to_party = recipient.telegram_user
+
+	        creat_extra_notification_log(doc)
 
 	def get_attachment(self, doc):
 		""" check print settings are attach the pdf """
