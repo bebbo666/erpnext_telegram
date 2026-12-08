@@ -1,0 +1,4 @@
+[pre_model_sync]
+
+[post_model_sync]
+erpnext_telegram_integration.patches.v16_0.bind_verified_users
