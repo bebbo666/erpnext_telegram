@@ -59,8 +59,15 @@ def resolve_recipient_user(recipient):
     return user
 
 
-def check_recipient_permission(recipient, doc):
+def require_verified_user(recipient):
     user = resolve_recipient_user(recipient)
+    if not recipient.get("verified_at") or recipient.get("verified_user") != user:
+        frappe.throw("Telegram identity requires verification", frappe.PermissionError)
+    return user
+
+
+def check_recipient_permission(recipient, doc):
+    user = require_verified_user(recipient)
 
     if not frappe.has_permission(
         doctype=doc.doctype,
@@ -78,6 +85,7 @@ def check_recipient_permission(recipient, doc):
 
 def deliver(telegram_user, message, reference_doctype=None, reference_name=None, attachment=None):
     recipient = frappe.get_doc("Telegram User Settings", telegram_user)
+    require_verified_user(recipient)
     if not recipient.telegram_chat_id:
         frappe.throw("Telegram chat ID missing")
     if bool(reference_doctype) != bool(reference_name):

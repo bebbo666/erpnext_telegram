@@ -20,7 +20,9 @@
   "telegram_chat_id",
   "verification_hash",
   "verification_expires_at",
-  "verified_at"
+  "verified_at",
+  "verified_user",
+  "verification_user"
  ],
  "fields": [
   {
@@ -115,6 +117,26 @@
    "label": "Verified At",
    "read_only": 1,
    "no_copy": 1
+  },
+  {
+   "fieldname": "verified_user",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Verified User",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "hidden": 0
+  },
+  {
+   "fieldname": "verification_user",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Pending Verification User",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1,
+   "hidden": 1
   }
  ],
  "links": [],

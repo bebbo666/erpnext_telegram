@@ -11,7 +11,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_to_date, cint, get_datetime, now_datetime
 
-from ..telegram_settings.telegram_settings import bot_token
+from ..telegram_settings.telegram_settings import bot_token, resolve_recipient_user
 
 
 DOCTYPE = "Telegram User Settings"
@@ -29,6 +29,8 @@ PROTECTED_FIELDS = (
     "verification_hash",
     "verification_expires_at",
     "verified_at",
+    "verified_user",
+    "verification_user",
 )
 
 
@@ -107,6 +109,7 @@ def lock_recipient(name):
 def generate_telegram_token(name):
     doc = lock_recipient(name)
 
+    user = resolve_recipient_user(doc)
     code = new_code(cint(doc.is_group_chat))
 
     frappe.db.set_value(
@@ -115,6 +118,7 @@ def generate_telegram_token(name):
         {
             "telegram_token": None,
             "verification_hash": hash_code(code),
+            "verification_user": user,
             "verification_expires_at": add_to_date(
                 now_datetime(),
                 minutes=VERIFICATION_MINUTES,
@@ -177,6 +181,9 @@ async def find_verified_chat(
 def get_chat_id_button(name):
     doc = get_recipient(name)
 
+    user = resolve_recipient_user(doc)
+    if doc.verification_user != user:
+        frappe.throw(_("Telegram identity changed; generate a new code"))
     expected_hash = doc.verification_hash
 
     if not expected_hash or not check_expiry(
@@ -211,7 +218,9 @@ def get_chat_id_button(name):
     current = lock_recipient(name)
 
     if (
-        not current.verification_hash
+        current.verification_user != user
+        or resolve_recipient_user(current) != user
+        or not current.verification_hash
         or not hmac.compare_digest(
             current.verification_hash,
             expected_hash,
@@ -237,6 +246,8 @@ def get_chat_id_button(name):
             "verification_hash": None,
             "verification_expires_at": None,
             "verified_at": now_datetime(),
+            "verified_user": user,
+            "verification_user": None,
         },
     )
 
