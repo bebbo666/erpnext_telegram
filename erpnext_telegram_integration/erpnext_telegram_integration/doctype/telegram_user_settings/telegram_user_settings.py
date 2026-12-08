@@ -89,20 +89,18 @@ def get_recipient(name):
 
 
 def lock_recipient(name):
-    rows = frappe.db.sql(
-        """
-        SELECT name
-        FROM `tabTelegram User Settings`
-        WHERE name = %s
-        FOR UPDATE
-        """,
-        (name,),
+    """Load the current recipient under a database write lock."""
+    frappe.only_for("System Manager")
+
+    doc = frappe.get_doc(
+        DOCTYPE,
+        name,
+        for_update=True,
     )
 
-    if not rows:
-        frappe.throw(_("Telegram recipient not found"))
+    doc.check_permission("write")
 
-    return get_recipient(name)
+    return doc
 
 
 @frappe.whitelist(methods=["POST"])
