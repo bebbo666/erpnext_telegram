@@ -8,7 +8,16 @@ from bs4 import BeautifulSoup
 from urllib.parse import urlencode
 
 class TelegramSettings(Document):
-    pass
+    def validate(self):
+        previous = self.get_doc_before_save()
+        token = self.get("telegram_token") or ""
+        replacing = bool(token and any(c != "*" for c in token))
+        if not previous:
+            self.update_offset = None
+        elif replacing and token != previous.get_password("telegram_token"):
+            self.update_offset = None
+        else:
+            self.update_offset = previous.get("update_offset")
 
 def bot_token(settings):
     return frappe.get_doc("Telegram Settings", settings).get_password("telegram_token")

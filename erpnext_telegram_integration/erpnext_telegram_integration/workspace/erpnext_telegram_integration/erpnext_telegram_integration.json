@@ -16,7 +16,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Telegram",
-   "link_count": 6,
+   "link_count": 7,
    "onboard": 0,
    "type": "Card Break"
   },
@@ -46,6 +46,16 @@
    "label": "Telegram Notification",
    "link_count": 0,
    "link_to": "Telegram Notification",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Telegram Outbox",
+   "link_count": 0,
+   "link_to": "Telegram Outbox",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"

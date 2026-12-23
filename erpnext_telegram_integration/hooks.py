@@ -201,3 +201,6 @@ scheduler_events = {
 
 
 before_migrate = "erpnext_telegram_integration.install_guard.before_migrate"
+
+# Transactional API outbox recovery
+scheduler_events["cron"] = {"* * * * *": ["erpnext_telegram_integration.outbox.dispatch", "erpnext_telegram_integration.update_consumer.poll"]}

@@ -138,29 +138,8 @@ def get_context(context):
 		if self.is_standard:
 			self.load_standard_properties(context)
 
-		delivered = 0
 		if self.channel == "Telegram":
-			delivered = self.send_a_telegram_msg(doc, context)
-
-		if delivered and self.set_property_after_alert:
-			allow_update = True
-			if (
-				doc.docstatus == 1
-				and not doc.meta.get_field(
-					self.set_property_after_alert
-				).allow_on_submit
-			):
-				allow_update = False
-
-			if allow_update:
-				frappe.db.set_value(
-					doc.doctype,
-					doc.name,
-					self.set_property_after_alert,
-					self.property_value,
-					update_modified=False,
-				)
-				doc.set(self.set_property_after_alert, self.property_value)
+			self.send_a_telegram_msg(doc, context)
 
 	def get_dynamic_recipients(self, doc):
 		recipients_telegram_user_list = []
@@ -239,23 +218,9 @@ def get_context(context):
 	            user,
 	        )
 
-	        deliver(
-	            telegram_user=telegram_user,
-	            message=message,
-	            reference_doctype=doc.doctype,
-	            reference_name=doc.name,
-	            attachment=attachment,
-	        )
+	        from erpnext_telegram_integration.outbox import queue_rule
+	        queue_rule(self, doc, recipient, message, attachment)
 
-	        doc.message_notification = (
-	            "Telegram notification delivered"
-	        )
-
-	        doc.from_user = frappe.session.user
-	        doc.party_type = recipient.party
-	        doc.to_party = recipient.telegram_user
-
-	        creat_extra_notification_log(doc)
 	        delivered += 1
 	    return delivered
 

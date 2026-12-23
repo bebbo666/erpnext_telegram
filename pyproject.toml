@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "erpnext_telegram_integration"
-version = "16.0.1"
+version = "16.1.0"
 description = "Telegram Integration For Frappe - Erpnext"
 authors = [
     { name = "Youssef Restom", email = "Youssef@totrox.com" }
@@ -17,6 +17,7 @@ dependencies = { file = ["requirements.txt"] }
 
 [tool.setuptools.packages.find]
 where = ["."]
+include = ["erpnext_telegram_integration*"]
 
 [tool.bench.frappe-dependencies]
 frappe = ">=16.0.0,<17.0.0"

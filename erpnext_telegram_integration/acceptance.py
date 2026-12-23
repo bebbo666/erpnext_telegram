@@ -6,10 +6,10 @@ import frappe
 def run():
     from erpnext_telegram_integration import __version__
     from erpnext_telegram_integration.erpnext_telegram_integration.doctype.telegram_settings import telegram_settings as ts
-    assert __version__ == '16.0.1'
+    assert __version__ == '16.1.0'
     assert frappe.get_meta('Telegram Settings').get_field('telegram_token').fieldtype == 'Password'
     assert not frappe.get_meta('Telegram Settings').get_field('telegram_token').in_list_view
-    for name in ('Telegram User Settings','Telegram Notification','SMS Notification','Date Notification','Extra Notification Log'):
+    for name in ('Telegram User Settings','Telegram Notification','SMS Notification','Date Notification','Extra Notification Log','Telegram Outbox'):
         frappe.get_meta(name)
         get_controller(name)
     legacy = importlib.import_module(ts.__package__ + '.send')
@@ -20,4 +20,4 @@ def run():
 
 def live(recipient):
     from erpnext_telegram_integration.erpnext_telegram_integration.doctype.telegram_settings.telegram_settings import deliver
-    return deliver(recipient, 'ERPNext Telegram 16.0.1: acceptance test')
+    return deliver(recipient, 'ERPNext Telegram 16.1.0: acceptance test')

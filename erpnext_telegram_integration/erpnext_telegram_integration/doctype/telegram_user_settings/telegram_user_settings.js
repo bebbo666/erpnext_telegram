@@ -66,6 +66,7 @@ frappe.ui.form.on('Telegram User Settings', {
         });
 
         dialog.show();
+        frappe.show_alert({message: __('Send the code to your bot, wait for the next polling cycle (about one minute), then verify.'), indicator: 'blue'}, 10);
         await frm.reload_doc();
     },
 

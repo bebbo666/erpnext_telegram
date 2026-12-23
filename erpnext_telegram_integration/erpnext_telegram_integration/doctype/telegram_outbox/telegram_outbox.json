@@ -1,0 +1,97 @@
+{
+  "doctype": "DocType",
+  "name": "Telegram Outbox",
+  "module": "Erpnext Telegram Integration",
+  "engine": "InnoDB",
+  "autoname": "Prompt",
+  "field_order": [
+    "recipient",
+    "actor",
+    "identity",
+    "payload",
+    "fingerprint",
+    "status",
+    "attempts",
+    "next_attempt",
+    "claimed_at",
+    "error_code"
+  ],
+  "fields": [
+    {
+      "fieldname": "recipient",
+      "fieldtype": "Link",
+      "label": "Recipient",
+      "read_only": 1,
+      "options": "Telegram User Settings"
+    },
+    {
+      "fieldname": "actor",
+      "fieldtype": "Data",
+      "label": "Actor",
+      "read_only": 1
+    },
+    {
+      "fieldname": "identity",
+      "fieldtype": "Data",
+      "label": "Identity",
+      "read_only": 1
+    },
+    {
+      "fieldname": "payload",
+      "fieldtype": "Long Text",
+      "label": "Payload",
+      "read_only": 1,
+      "hidden": 1,
+      "permlevel": 1,
+      "no_copy": 1
+    },
+    {
+      "fieldname": "fingerprint",
+      "fieldtype": "Data",
+      "label": "Fingerprint",
+      "read_only": 1
+    },
+    {
+      "fieldname": "status",
+      "fieldtype": "Select",
+      "label": "Status",
+      "read_only": 1,
+      "options": "Pending\nSending\nSent\nFailed\nUncertain",
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "attempts",
+      "fieldtype": "Int",
+      "label": "Attempts",
+      "read_only": 1
+    },
+    {
+      "fieldname": "next_attempt",
+      "fieldtype": "Datetime",
+      "label": "Next Attempt",
+      "read_only": 1
+    },
+    {
+      "fieldname": "claimed_at",
+      "fieldtype": "Datetime",
+      "label": "Claimed At",
+      "read_only": 1
+    },
+    {
+      "fieldname": "error_code",
+      "fieldtype": "Data",
+      "label": "Error Code",
+      "read_only": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1
+    }
+  ],
+  "sort_field": "creation",
+  "sort_order": "DESC",
+  "allow_rename": 0,
+  "track_changes": 0
+}

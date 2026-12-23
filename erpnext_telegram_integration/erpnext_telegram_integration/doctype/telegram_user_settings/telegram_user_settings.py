@@ -1,17 +1,15 @@
 # Copyright (c) 2019, Youssef Restom and contributors
-import asyncio
 import hashlib
 import hmac
 import secrets
 
 import frappe
-import telegram
 
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import add_to_date, cint, get_datetime, now_datetime
 
-from ..telegram_settings.telegram_settings import bot_token, resolve_recipient_user
+from ..telegram_settings.telegram_settings import resolve_recipient_user
 
 
 DOCTYPE = "Telegram User Settings"
@@ -31,6 +29,7 @@ PROTECTED_FIELDS = (
     "verified_at",
     "verified_user",
     "verification_user",
+    "verification_candidate",
 )
 
 
@@ -118,6 +117,7 @@ def generate_telegram_token(name):
         {
             "telegram_token": None,
             "verification_hash": hash_code(code),
+            "verification_candidate": None,
             "verification_user": user,
             "verification_expires_at": add_to_date(
                 now_datetime(),
@@ -135,46 +135,6 @@ def generate_telegram_token(name):
             "bot_name",
         ),
     }
-
-
-async def find_verified_chat(
-    token,
-    expected_hash,
-    is_group_chat,
-):
-    async with telegram.Bot(token=token) as bot:
-        updates = await bot.get_updates(
-            limit=100,
-            timeout=0,
-            allowed_updates=["message"],
-        )
-
-        matches = set()
-
-        for update in updates:
-            message = update.message
-
-            if not message or not message.text:
-                continue
-
-            if not chat_type_matches(
-                message.chat.type,
-                is_group_chat,
-            ):
-                continue
-
-            actual_hash = hash_code(message.text.strip())
-
-            if hmac.compare_digest(
-                actual_hash,
-                expected_hash,
-            ):
-                matches.add(str(message.chat_id))
-
-        if len(matches) == 1:
-            return matches.pop()
-
-        return None
 
 
 @frappe.whitelist(methods=["POST"])
@@ -196,24 +156,6 @@ def get_chat_id_button(name):
     identity = tuple(
         doc.get(field) for field in IDENTITY_FIELDS
     )
-
-    try:
-        chat_id = asyncio.run(
-            find_verified_chat(
-                bot_token(doc.telegram_settings),
-                expected_hash,
-                doc.is_group_chat,
-            )
-        )
-    except Exception:
-        raise frappe.ValidationError(
-            _("Telegram verification failed")
-        ) from None
-
-    if not chat_id:
-        frappe.throw(
-            _("No unique matching Telegram chat found")
-        )
 
     try:
         current = lock_recipient(name)
@@ -245,6 +187,10 @@ def get_chat_id_button(name):
             _("Verification request is no longer valid")
         )
 
+    chat_id = current.get("verification_candidate")
+    if not chat_id or chat_id == "AMBIGUOUS":
+        frappe.throw(_("No unique matching Telegram chat found; wait for the update consumer"))
+
     frappe.db.set_value(
         DOCTYPE,
         current.name,
@@ -256,6 +202,7 @@ def get_chat_id_button(name):
             "verified_at": now_datetime(),
             "verified_user": user,
             "verification_user": None,
+            "verification_candidate": None,
         },
     )
 
