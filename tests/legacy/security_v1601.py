@@ -341,10 +341,10 @@ def _():
     assert not us.chat_type_matches("private", 1)
 
 
-def find_chat(updates):
+def find_chat(updates, candidate=None):
     from erpnext_telegram_integration import update_consumer as c
-    row = verification_doc()
-    state = {"candidate": None}
+    row = verification_doc(verification_candidate=candidate)
+    state = {"candidate": candidate}
     def save(dt, name, field, value, **kw):
         if field == "verification_candidate":
             state["candidate"] = value
@@ -356,7 +356,9 @@ def find_chat(updates):
 
 @test("45 Unique matching Telegram chat")
 def _():
+    assert find_chat([(123,"WRONG-CODE","private")]) is None
     assert find_chat([(123,"WRONG-CODE","private"),(456,"TEST-CODE","private"),(456,"TEST-CODE","private")]) == "456"
+    assert find_chat([(456,"TEST-CODE","private")], candidate="456") == "456"
 
 @test("46 Wrong chat type rejected")
 def _():
@@ -364,7 +366,9 @@ def _():
 
 @test("47 Ambiguous chat rejected")
 def _():
-    assert find_chat([(123,"TEST-CODE","private"),(456,"TEST-CODE","private")]) == "AMBIGUOUS"
+    assert find_chat([(123,"TEST-CODE","private"),(456,"TEST-CODE","private"),(123,"TEST-CODE","private")]) == "AMBIGUOUS"
+    assert find_chat([(456,"TEST-CODE","private")], candidate="123") == "AMBIGUOUS"
+    assert find_chat([(123,"TEST-CODE","private")], candidate="AMBIGUOUS") == "AMBIGUOUS"
 
 
 @test("48 Successful verification consumes code")
